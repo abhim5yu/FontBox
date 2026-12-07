@@ -1,7 +1,10 @@
 package com.abhim5yu.fontbox.ui.navigation
 
-object FontBoxDestinations {
-    const val LIST = "font_list"
-    const val DETAIL = "font_detail/{fontId}"
-    fun detail(fontId: String) = "font_detail/$fontId"
-}
+import kotlinx.serialization.Serializable
+
+/** Type-safe Navigation Compose routes (no string paths, IDs only). */
+@Serializable
+object FontList
+
+@Serializable
+data class FontDetail(val fontId: String)
