@@ -12,7 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream
@@ -20,6 +22,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private val FONT_EXTENSIONS = setOf("ttf", "otf", "woff", "woff2")
+private const val MAX_FONT_BYTES = 32L * 1024 * 1024
+private const val MAX_ZIP_TOTAL_BYTES = 128L * 1024 * 1024
+private const val MAX_ZIP_ENTRIES = 500
 
 @Singleton
 class FontRepository @Inject constructor(
@@ -29,75 +34,124 @@ class FontRepository @Inject constructor(
 ) {
     val fonts: Flow<List<FontEntity>> = dao.observeAll()
 
-    /** Always maintained regardless of the picked folder — Compose's Font(File) needs a real java.io.File. */
     private val cacheDir: File
         get() = File(context.filesDir, "fonts").apply { mkdirs() }
 
     suspend fun importFont(uri: Uri): Result<FontEntity> = withContext(Dispatchers.IO) {
         runCatching {
             val displayName = queryDisplayName(uri) ?: uri.lastPathSegment ?: "font"
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: error("Could not open $displayName")
+            val bytes = context.contentResolver.openInputStream(uri)?.use {
+                readBounded(it, MAX_FONT_BYTES)
+            } ?: error("Could not open " + displayName)
             importBytes(displayName, bytes).getOrThrow()
         }
     }
 
-    /** Imports every TTF/OTF/WOFF/WOFF2 entry inside the zip; anything else inside it is skipped. */
+    /** ZIP imports are bounded by entry count, per-font size and total expanded size. */
     suspend fun importZip(uri: Uri): Result<List<FontEntity>> = withContext(Dispatchers.IO) {
         runCatching {
             val imported = mutableListOf<FontEntity>()
             val errors = mutableListOf<String>()
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                ZipInputStream(input).use { zip ->
-                    var entry = zip.nextEntry
-                    while (entry != null) {
-                        val entryName = entry.name.substringAfterLast('/')
+            var totalBytes = 0L
+            var entryCount = 0
+            val input = context.contentResolver.openInputStream(uri) ?: error("Could not open the zip file")
+
+            input.use {
+                ZipInputStream(it).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        entryCount++
+                        require(entryCount <= MAX_ZIP_ENTRIES) { "ZIP contains too many entries (limit: 500)" }
+
+                        val entryName = entry.name.substringAfterLast('/').substringAfterLast('\\\\')
                         val ext = entryName.substringAfterLast('.', "").lowercase()
                         if (!entry.isDirectory && ext in FONT_EXTENSIONS) {
-                            val bytes = zip.readBytes()
+                            val bytes = readBounded(zip, MAX_FONT_BYTES) { count ->
+                                totalBytes += count
+                                require(totalBytes <= MAX_ZIP_TOTAL_BYTES) {
+                                    "ZIP expands beyond the 128 MB import limit"
+                                }
+                            }
                             importBytes(entryName, bytes)
                                 .onSuccess { imported += it }
-                                .onFailure { errors += "$entryName: ${it.message}" }
+                                .onFailure { errors += entryName + ": " + it.message }
                         }
                         zip.closeEntry()
-                        entry = zip.nextEntry
                     }
                 }
-            } ?: error("Could not open the zip file")
+            }
+
             if (imported.isEmpty() && errors.isNotEmpty()) error(errors.joinToString())
             imported
         }
     }
 
     private suspend fun importBytes(displayName: String, bytes: ByteArray): Result<FontEntity> = runCatching {
+        require(bytes.isNotEmpty()) { displayName + " is empty" }
+        require(bytes.size.toLong() <= MAX_FONT_BYTES) { displayName + " exceeds the 32 MB font limit" }
+
         val ext = displayName.substringAfterLast('.', "").lowercase()
-        require(ext in FONT_EXTENSIONS) { "$displayName is not a TTF, OTF, WOFF or WOFF2 file" }
+        require(ext in FONT_EXTENSIONS) { displayName + " is not a supported font file" }
+        require(isRecognizedFont(bytes, ext)) { displayName + " does not contain a recognized font file" }
 
         val hash = sha256(bytes)
         if (dao.observeAllOnce().any { it.contentHash == hash }) {
-            error("$displayName is already in your library")
+            error(displayName + " is already in your library")
         }
 
         val id = UUID.randomUUID().toString()
         val cacheFile = File(cacheDir, "$id.$ext")
         cacheFile.writeBytes(bytes)
 
-        // If a folder is picked, the canonical copy moves there; the cache copy above still
-        // backs in-app rendering since SAF doesn't hand back a java.io.File.
-        val folderUriString = settings.folderUri.first()
-        val folderFileUri = folderUriString?.let { writeToFolder(it, displayName, bytes) }
+        try {
+            val folderUriString = settings.folderUri.first()
+            val folderFileUri = folderUriString?.let { writeToFolder(it, displayName, bytes) }
+            val entity = FontEntity(
+                id = id,
+                name = displayName.substringBeforeLast('.'),
+                fileName = displayName,
+                filePath = cacheFile.absolutePath,
+                sizeBytes = bytes.size.toLong(),
+                contentHash = hash,
+                folderUri = folderFileUri?.toString()
+            )
+            dao.upsert(entity)
+            entity
+        } catch (t: Throwable) {
+            cacheFile.delete()
+            throw t
+        }
+    }
 
-        val entity = FontEntity(
-            id = id,
-            name = displayName.substringBeforeLast('.'),
-            fileName = displayName,
-            filePath = cacheFile.absolutePath,
-            sizeBytes = bytes.size.toLong(),
-            contentHash = hash,
-            folderUri = folderFileUri?.toString()
-        )
-        dao.upsert(entity)
-        entity
+    private fun isRecognizedFont(bytes: ByteArray, extension: String): Boolean {
+        if (bytes.size < 4) return false
+        val signature = bytes.copyOfRange(0, 4).toString(Charsets.ISO_8859_1)
+        return when (extension) {
+            "ttf" -> signature == "\\u0000\\u0001\\u0000\\u0000" || signature == "true" || signature == "typ1"
+            "otf" -> signature == "OTTO"
+            "woff" -> signature == "wOFF"
+            "woff2" -> signature == "wOF2"
+            else -> false
+        }
+    }
+
+    private fun readBounded(
+        input: InputStream,
+        limit: Long,
+        onBytesRead: (Long) -> Unit = {}
+    ): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= limit) { "File exceeds the " + (limit / (1024 * 1024)) + " MB size limit" }
+            onBytesRead(count.toLong())
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
     }
 
     private fun writeToFolder(folderUriString: String, fileName: String, bytes: ByteArray): Uri? = runCatching {
@@ -111,8 +165,10 @@ class FontRepository @Inject constructor(
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     suspend fun rename(id: String, newName: String) {
+        val safeName = newName.trim()
+        require(safeName.isNotEmpty()) { "Font name cannot be empty" }
         val font = dao.getById(id) ?: return
-        dao.upsert(font.copy(name = newName))
+        dao.upsert(font.copy(name = safeName))
     }
 
     suspend fun toggleFavorite(font: FontEntity) {
@@ -127,7 +183,6 @@ class FontRepository @Inject constructor(
         dao.delete(font.id)
     }
 
-    /** Groups saved fonts by identical content hash; each inner list is one duplicate group (size > 1), oldest first. */
     suspend fun findDuplicateGroups(): List<List<FontEntity>> =
         dao.observeAllOnce()
             .filter { it.contentHash.isNotEmpty() }
@@ -136,7 +191,6 @@ class FontRepository @Inject constructor(
             .filter { it.size > 1 }
             .map { group -> group.sortedBy { it.addedAt } }
 
-    /** Deletes every duplicate in each group except the oldest copy. Returns how many were removed. */
     suspend fun removeDuplicates(): Int = withContext(Dispatchers.IO) {
         val groups = findDuplicateGroups()
         var removed = 0
