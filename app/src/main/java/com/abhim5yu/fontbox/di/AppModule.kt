@@ -18,7 +18,10 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FontBoxDatabase =
-        Room.databaseBuilder(context, FontBoxDatabase::class.java, "fontbox.db").build()
+        Room.databaseBuilder(context, FontBoxDatabase::class.java, "fontbox.db")
+            // Pre-release app, no user data to preserve yet — see FontBoxDatabase.kt.
+            .fallbackToDestructiveMigration()
+            .build()
 
     @Provides
     fun provideFontDao(db: FontBoxDatabase): FontDao = db.fontDao()

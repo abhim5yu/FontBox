@@ -1,0 +1,56 @@
+package com.abhim5yu.fontbox.data.repository
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.abhim5yu.fontbox.worker.DownloadsWatcherWorker
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.settingsDataStore by preferencesDataStore(name = "fontbox_settings")
+
+/**
+ * App-level preferences: the user-picked fonts folder and the auto-import toggle.
+ * Context stays here, not in any ViewModel, per the project's Compose rules.
+ */
+@Singleton
+class SettingsRepository @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private object Keys {
+        val FOLDER_URI = stringPreferencesKey("fonts_folder_uri")
+        val LAST_DOWNLOADS_SCAN = longPreferencesKey("last_downloads_scan")
+        val AUTO_IMPORT_ENABLED = stringPreferencesKey("auto_import_enabled")
+    }
+
+    val folderUri: Flow<String?> = context.settingsDataStore.data.map { it[Keys.FOLDER_URI] }
+    val autoImportEnabled: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.AUTO_IMPORT_ENABLED] == "true" }
+
+    suspend fun setFolderUri(uri: Uri) {
+        context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+        context.settingsDataStore.edit { it[Keys.FOLDER_URI] = uri.toString() }
+    }
+
+    suspend fun setAutoImportEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AUTO_IMPORT_ENABLED] = if (enabled) "true" else "false" }
+        if (enabled) DownloadsWatcherWorker.schedule(context) else DownloadsWatcherWorker.cancel(context)
+    }
+
+    suspend fun lastDownloadsScan(): Long =
+        context.settingsDataStore.data.map { it[Keys.LAST_DOWNLOADS_SCAN] ?: 0L }.first()
+
+    suspend fun setLastDownloadsScan(timestamp: Long) {
+        context.settingsDataStore.edit { it[Keys.LAST_DOWNLOADS_SCAN] = timestamp }
+    }
+}

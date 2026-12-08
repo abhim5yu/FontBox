@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Lets the Downloads-watcher worker see font files added by other apps on
+         Android 12L and below. On Android 13+ there is no non-sensitive
+         permission that grants this (see worker/DownloadsWatcherWorker.kt). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
     <application
         android:name=".FontBoxApp"
         android:allowBackup="true"
