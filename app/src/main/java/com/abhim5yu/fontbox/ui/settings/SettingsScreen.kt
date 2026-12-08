@@ -1,7 +1,11 @@
 package com.abhim5yu.fontbox.ui.settings
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.Settings as SystemSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -29,10 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.abhim5yu.fontbox.ui.components.BentoCard
@@ -43,6 +46,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
     val state by viewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -54,9 +58,18 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::onImportZip) }
 
-    val storagePermissionLauncher = rememberLauncherForActivityResult(
+    // API <=29: a normal runtime permission dialog is enough.
+    val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) viewModel.onAutoImportToggled(true) }
+
+    // API 30+: "All files access" can only be granted from system Settings, never a
+    // normal permission dialog — this just sends the user there and re-checks on return.
+    val allFilesAccessLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (Environment.isExternalStorageManager()) viewModel.onAutoImportToggled(true)
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -115,7 +128,10 @@ fun SettingsScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Auto-import new downloads", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Checks Downloads roughly every 15 min for new font files. On Android 13+ this only reliably catches downloads FontBox itself can see.",
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                                    "Checks Downloads roughly every 15 min for new font files. Needs \"All files access\" — you'll be sent to system Settings to grant it."
+                                else
+                                    "Checks Downloads roughly every 15 min for new font files.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -123,10 +139,21 @@ fun SettingsScreen(
                         Switch(
                             checked = state.autoImportEnabled,
                             onCheckedChange = { enabled ->
-                                if (enabled && Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                                    storagePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
-                                } else {
-                                    viewModel.onAutoImportToggled(enabled)
+                                when {
+                                    !enabled -> viewModel.onAutoImportToggled(false)
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                                        if (Environment.isExternalStorageManager()) {
+                                            viewModel.onAutoImportToggled(true)
+                                        } else {
+                                            allFilesAccessLauncher.launch(
+                                                Intent(
+                                                    SystemSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                                    Uri.fromParts("package", context.packageName, null)
+                                                )
+                                            )
+                                        }
+                                    }
+                                    else -> legacyStoragePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
                                 }
                             }
                         )
