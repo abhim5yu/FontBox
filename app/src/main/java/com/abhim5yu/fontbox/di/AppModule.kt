@@ -15,13 +15,11 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
-
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FontBoxDatabase =
         Room.databaseBuilder(context, FontBoxDatabase::class.java, "fontbox.db")
-            // Pre-release app, no user data to preserve yet — see FontBoxDatabase.kt.
-            .fallbackToDestructiveMigration()
+            .addMigrations(FontBoxDatabase.MIGRATION_2_3)
             .build()
 
     @Provides
