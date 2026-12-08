@@ -127,7 +127,7 @@ class FontRepository @Inject constructor(
         if (bytes.size < 4) return false
         val signature = bytes.copyOfRange(0, 4).toString(Charsets.ISO_8859_1)
         return when (extension) {
-            "ttf" -> signature == "\\u0000\\u0001\\u0000\\u0000" || signature == "true" || signature == "typ1"
+            "ttf" -> (bytes[0] == 0.toByte() && bytes[1] == 1.toByte() && bytes[2] == 0.toByte() && bytes[3] == 0.toByte()) || signature == "true" || signature == "typ1"
             "otf" -> signature == "OTTO"
             "woff" -> signature == "wOFF"
             "woff2" -> signature == "wOF2"
