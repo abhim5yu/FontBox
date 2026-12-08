@@ -45,7 +45,8 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
-          keytool -list -storetype PKCS12 -keystore app/release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          keytool -list -keystore app/release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "Signing keystore and alias verified."
 
       - name: Build APKs
         env:
@@ -56,15 +57,14 @@ jobs:
           gradle :app:assembleDebug :app:assembleRelease --no-daemon
 
       - name: Verify release APK is signed
+        shell: bash
         run: |
-          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          if [ -f "$APK" ]; then
-            echo "::error::Release APK is unsigned. Check signing configuration."
-            exit 1
-          fi
-          APK="app/build/outputs/apk/release/app-release.apk"
-          test -f "$APK" || { echo "::error::Release APK not found"; exit 1; }
-          jarsigner -verify "$APK" >/dev/null
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' ! -name '*unsigned*' | head -n 1)"
+          test -n "$APK" || { echo "::error::No signed release APK found"; ls -R app/build/outputs/apk/release; exit 1; }
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER" || { echo "::error::apksigner not found"; exit 1; }
+          "$APKSIGNER" verify --verbose "$APK"
+          echo "Signed APK verified: $APK"
 
       - name: Prepare release APKs
         shell: bash
