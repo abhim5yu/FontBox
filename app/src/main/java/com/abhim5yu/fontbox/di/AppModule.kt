@@ -19,7 +19,7 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): FontBoxDatabase =
         Room.databaseBuilder(context, FontBoxDatabase::class.java, "fontbox.db")
-            .addMigrations(FontBoxDatabase.MIGRATION_2_3)
+            .addMigrations(FontBoxDatabase.MIGRATION_1_2, FontBoxDatabase.MIGRATION_2_3)
             .build()
 
     @Provides
