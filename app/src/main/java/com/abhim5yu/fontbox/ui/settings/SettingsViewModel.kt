@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.abhim5yu.fontbox.data.local.FontEntity
+import com.abhim5yu.fontbox.data.repository.AppThemeMode
 import com.abhim5yu.fontbox.data.repository.FontRepository
 import com.abhim5yu.fontbox.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,6 +22,9 @@ data class SettingsUiState(
     val folderUri: String? = null,
     val autoImportEnabled: Boolean = false,
     val duplicateGroups: List<List<FontEntity>> = emptyList(),
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val defaultPreviewText: String = "",
+    val totalStorageBytes: Long = 0L,
     val message: String? = null
 )
 
@@ -37,6 +41,10 @@ class SettingsViewModel @Inject constructor(
         settings.folderUri.combine(settings.autoImportEnabled) { folder, auto -> folder to auto }
             .onEach { (folder, auto) -> _state.update { it.copy(folderUri = folder, autoImportEnabled = auto) } }
             .launchIn(viewModelScope)
+
+        settings.themeMode.onEach { mode -> _state.update { it.copy(themeMode = mode) } }.launchIn(viewModelScope)
+        settings.defaultPreviewText.onEach { text -> _state.update { it.copy(defaultPreviewText = text.orEmpty()) } }.launchIn(viewModelScope)
+        repository.fonts.onEach { list -> _state.update { it.copy(totalStorageBytes = list.sumOf { f -> f.sizeBytes }) } }.launchIn(viewModelScope)
     }
 
     fun onFolderPicked(uri: Uri) = viewModelScope.launch { settings.setFolderUri(uri) }
@@ -66,6 +74,18 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onDismissDuplicates() = _state.update { it.copy(duplicateGroups = emptyList()) }
+
+    fun onThemeModeChange(mode: AppThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
+
+    fun onDefaultPreviewTextChange(text: String) = _state.update { it.copy(defaultPreviewText = text) }
+
+    fun onSaveDefaultPreviewText() {
+        val text = _state.value.defaultPreviewText
+        viewModelScope.launch {
+            settings.setDefaultPreviewText(text)
+            _state.update { it.copy(message = "Saved default specimen text.") }
+        }
+    }
 
     fun onMessageShown() = _state.update { it.copy(message = null) }
 }

@@ -1,6 +1,6 @@
 # FontBox
 
-Android font manager — import TTF/OTF/WOFF/WOFF2 files (individually or from a zip), move them into a folder you choose, auto-import new downloads, preview them live, favorite, rename, delete, search, and clean up duplicates. A native Kotlin/Compose port of a "Font Keeper" PWA.
+Android font manager — import TTF/OTF/WOFF/WOFF2 files (individually or from a zip), move them into a folder you choose, auto-import new downloads, preview them live as colorful specimen cards, pair fonts in a Playground sandbox, organize them into Collections, and clean up duplicates. A native Kotlin/Compose port of a "Font Keeper" web app.
 
 > **Read `CLAUDE.md` first** — it's the locked tech-stack/workflow contract for this repo. This README is the state-of-the-project handover doc.
 
@@ -11,9 +11,9 @@ Android font manager — import TTF/OTF/WOFF/WOFF2 files (individually or from a
 | Language | Kotlin |
 | UI | Jetpack Compose (Material 3) |
 | Architecture | MVVM |
-| Navigation | Jetpack Navigation Compose — type-safe `@Serializable` routes |
+| Navigation | Jetpack Navigation Compose — type-safe `@Serializable` routes, persistent bottom nav (Library / Playground / Collections / Settings) |
 | Async / state | Coroutines + StateFlow |
-| Local data | Room (font metadata, v2 schema) + DataStore (settings: picked folder, auto-import toggle) + app-internal cache (font binaries for rendering) + user-picked SAF folder (canonical copies) |
+| Local data | Room (font + collection metadata, v3 schema) + DataStore (folder, auto-import, theme mode, default specimen text) + app-internal cache (font binaries for rendering) + user-picked SAF folder (canonical copies) |
 | Background work | WorkManager: daily orphan-file cleanup, ~15 min Downloads watcher (auto-import) |
 | DI | Hilt |
 | Build | Gradle Kotlin DSL |
@@ -23,21 +23,23 @@ Android font manager — import TTF/OTF/WOFF/WOFF2 files (individually or from a
 
 ```
 app/src/main/java/com/abhim5yu/fontbox/
-  data/local/        Room entity + DAO + database (v2: contentHash, folderUri)
-  data/repository/    FontRepository (import incl. zip, move-to-folder, duplicate detection), SettingsRepository (DataStore)
+  data/local/        Room entities (Font, Collection) + DAOs + database (v3)
+  data/repository/    FontRepository, CollectionRepository, SettingsRepository (DataStore: folder, auto-import, theme, default text)
   di/                 Hilt modules
   worker/             FontMaintenanceWorker (orphan cleanup), DownloadsWatcherWorker (auto-import)
-  ui/theme/           Material 3 color/type/shape tokens (flat Bento style)
+  ui/theme/           Material 3 tokens, rotating pastel card-hue palette (CardPalette.kt), ThemeViewModel (light/dark/system)
   ui/components/      Shared BentoCard
-  ui/navigation/      NavHost + type-safe routes (FontList, FontDetail, Settings)
-  ui/fontlist/        Main screen: hero stats, live preview, search/sort/filter, font grid
+  ui/navigation/      NavHost with persistent bottom bar + type-safe routes
+  ui/fontlist/        Library tab: specimen-card grid (rotating pastel colors, live font rendering), specimen text/size controls, +Add (files or zip), search, sort/favorites via plain dropdown (no pill filters)
   ui/detail/          Full glyph-sheet preview for one font
-  ui/settings/         Folder picker, zip import, auto-import toggle, duplicate scan/remove
+  ui/playground/      Font-pairing sandbox: heading/body font pickers, line-height/letter-spacing/variable-weight sliders
+  ui/collections/     Collections list + detail (add/remove fonts via checklist dialog)
+  ui/settings/        Theme mode, default specimen text, storage total, folder picker, zip import, auto-import toggle, duplicate scan/remove
 ```
 
-Fonts are picked with `ACTION_OPEN_DOCUMENT` (no storage permission needed on API 26+), hashed (SHA-256) for duplicate detection, cached in app-private storage for rendering via `androidx.compose.ui.text.font.Font(File)`, and — if a folder has been chosen in Settings — also written there as the canonical, user-browsable copy.
+Fonts are picked with `ACTION_OPEN_DOCUMENT` (no storage permission needed on API 26+), hashed (SHA-256) for duplicate detection, cached in app-private storage for rendering via `androidx.compose.ui.text.font.Font(File)`, and — if a folder has been chosen in Settings — also written there as the canonical, user-browsable copy. Collections store font IDs denormalized as a comma-joined string on the collection row (v1 tradeoff for simplicity; normalize into a proper cross-ref table if collections need to scale or query from the font side later).
 
-**Known scoped-storage limit:** the Downloads auto-import worker can only see other apps' downloads on Android 12L and below (`READ_EXTERNAL_STORAGE`, `maxSdkVersion=32`). Android 13+ has no non-sensitive permission for that; see the doc comment on `DownloadsWatcherWorker`.
+**Known scoped-storage limit:** the Downloads auto-import worker sees other apps' downloads on Android 12L and below via `READ_EXTERNAL_STORAGE`, and on Android 11+ only once the user grants "All files access" (`MANAGE_EXTERNAL_STORAGE`) in Settings — a sensitive permission, fine for GitHub Releases distribution but a Play Store blocker without a qualifying use case.
 
 ## Build & test locally
 
@@ -47,21 +49,25 @@ gradle testDebugUnitTest
 gradle connectedAndroidTest   # needs a device/emulator
 ```
 
-(No Gradle wrapper jar is committed — CI provisions Gradle directly via `gradle/actions/setup-gradle`. Run `gradle wrapper --gradle-version 8.9` once locally to generate `./gradlew` if you prefer it.)
+(No Gradle wrapper jar is committed — CI provisions Gradle directly via `gradle/actions/setup-gradle`.)
 
 ## CI/CD
 
-- **`.github/workflows/build.yml`** — runs on every push/PR to `main`: unit tests + debug APK, uploaded as a build artifact.
-- **`.github/workflows/release.yml`** — runs on every push to `main`: builds a debug APK always, and a release APK (signed if `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` repo secrets are set, unsigned otherwise), then publishes both as a new GitHub Release.
-
-Grab the latest APK from the repo's **Releases** page, or from the **Actions** tab (build artifact) for a specific run.
+- **`.github/workflows/build.yml`** — unit tests + debug APK on every push/PR to `main`.
+- **`.github/workflows/release.yml`** — on every push to `main`: builds debug + release APKs (release is signed if `KEYSTORE_BASE64`/`KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD` secrets are set, unsigned otherwise — never hard-fails the run over missing secrets) and publishes both to a new GitHub Release.
 
 ## Status
 
-v1.1.0 — added: zip import (`FontRepository.importZip`), move-to-picked-folder on import (SAF tree, `SettingsRepository`), content-hash duplicate detection + one-tap removal, a `DownloadsWatcherWorker` that auto-imports new font downloads roughly every 15 min (with the Android 13+ scoped-storage caveat noted above), and a new Settings screen wiring all of it together. Room bumped to schema v2 with `fallbackToDestructiveMigration()` (pre-release, no user data yet — **replace with a real migration before this ships with existing installs**). v1.0.1's core flow (import/preview/favorite/rename/delete/search/sort/filter), type-safe nav routes, Hilt DI, CI build + release workflows all still in place. **Not yet built**: Backup & Restore (SAF export/import of the whole library), in-app GitHub update checker (CLAUDE.md §6–7). Nothing verified on a physical device yet — this is the first change shipped without a prior CI green run to build on (see note below).
+v1.3.0 — major UI/feature pass:
+- **Library** redesigned to match a specimen-card mockup: rotating pastel card colors (dark-mode aware, 6-hue palette keyed by font ID), live per-card font rendering, specimen text + size stepper controls, `+Add` button (font files or zip) and search icon in the top bar, pill-style category filters removed in favor of a plain sort/favorites dropdown.
+- New persistent bottom navigation: **Library / Playground / Collections / Settings**, hidden on detail screens.
+- New **Playground** screen: pick a heading font and a body font from your library, adjust line height / letter spacing / variable weight sliders, see a live paired preview.
+- New **Collections** feature: create named collections, add/remove fonts via a checklist dialog. Room bumped to v3 (`CollectionEntity`, `fallbackToDestructiveMigration()` — still pre-release, no shipped data to preserve).
+- **Settings** gained: theme mode (System/Light/Dark, applied app-wide via `ThemeViewModel`), a default specimen text field (seeds Library's specimen text), and a storage-used total. Folder picker, zip import, auto-import toggle (incl. All-files-access flow), and duplicate scan/remove all carried over unchanged.
+- Everything from v1.2.0 (zip import, move-to-folder, duplicate detection, Downloads watcher, type-safe nav, CI/release workflows) still in place.
 
-**Outstanding from last session:** before this change, the project had a real compile bug (a broken `Modifier` chain calling `Box()` without content) that was fixed in a follow-up commit, but no one has confirmed a subsequent CI run went green. This session's changes are built on top of that fix without a confirmed-green baseline — **check the Actions tab before assuming either this or the prior fix compiles.**
+**Not yet built**: Backup & Restore (SAF export/import of the whole library) — CLAUDE.md §6. Nothing verified on a physical device yet; this is a large change (7 pushes) with no confirmed-green run underneath it — **check the Actions tab before assuming it compiles**, and send the log/error from whichever step is red rather than a screenshot of the run list, so the exact line can be fixed instead of guessed at.
 
 ## AI handover notes
 
-If you're an AI picking this project back up: **read `CLAUDE.md` first** (stack rules, workflow rules — confirm-before-editing, one-file-at-a-time, no unsolicited tests), then this README for current state. Check the most recent Actions run (Build & Test, and Release) before assuming the project compiles — nothing has been verified on-device yet. When you ship a change, bump `versionCode`/`versionName` in `app/build.gradle.kts`, update the **Status** section above, and keep this file in sync with what's actually in the repo.
+If you're an AI picking this project back up: **read `CLAUDE.md` first**, then this README. Check the most recent Actions run before assuming the project compiles. When you ship a change, bump `versionCode`/`versionName` in `app/build.gradle.kts`, update the **Status** section above, and keep this file in sync with what's actually in the repo.
