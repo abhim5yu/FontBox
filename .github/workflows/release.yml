@@ -26,12 +26,26 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Decode signing key
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      - name: Check signing secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Missing KEYSTORE_BASE64 repository secret"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "::error::Missing KEYSTORE_PASSWORD repository secret"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "::error::Missing KEY_ALIAS repository secret"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "::error::Missing KEY_PASSWORD repository secret"; exit 1; }
+
+      - name: Decode and verify signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+          keytool -list -keystore app/release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
 
       - name: Build APKs
         env:
@@ -41,13 +55,24 @@ jobs:
         run: |
           gradle :app:assembleDebug :app:assembleRelease --no-daemon
 
+      - name: Verify release APK is signed
+        run: |
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ -f "$APK" ]; then
+            echo "::error::Release APK is unsigned. Check signing configuration."
+            exit 1
+          fi
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK" || { echo "::error::Release APK not found"; exit 1; }
+          jarsigner -verify "$APK" >/dev/null
+
       - name: Prepare release APKs
         shell: bash
         run: |
           mkdir -p release-apks
           find app/build/outputs/apk -type f -name "*.apk" -exec cp {} release-apks/ \;
           if ! compgen -G "release-apks/*.apk" > /dev/null; then
-            echo "::error::Gradle finished but no APK files were found."
+            echo "::error::No APK files were generated."
             exit 1
           fi
           ls -lh release-apks/
