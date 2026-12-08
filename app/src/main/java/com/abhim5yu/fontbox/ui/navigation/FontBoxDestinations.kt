@@ -11,3 +11,6 @@ data class FontDetail(val fontId: String)
 
 @Serializable
 object Settings
+
+@Serializable
+object Playground
