@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -44,6 +45,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 fun FontListScreen(
     onOpenFont: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPlayground: () -> Unit,
     viewModel: FontListViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -68,6 +70,9 @@ fun FontListScreen(
             TopAppBar(
                 title = { Text("FontBox", fontWeight = FontWeight.ExtraBold) },
                 actions = {
+                    IconButton(onClick = onOpenPlayground) {
+                        Icon(Icons.Rounded.TextFields, contentDescription = "Playground")
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "Settings")
                     }

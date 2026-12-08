@@ -7,6 +7,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.abhim5yu.fontbox.ui.detail.FontDetailScreen
 import com.abhim5yu.fontbox.ui.fontlist.FontListScreen
+import com.abhim5yu.fontbox.ui.playground.PlaygroundScreen
 import com.abhim5yu.fontbox.ui.settings.SettingsScreen
 
 @Composable
@@ -16,7 +17,8 @@ fun FontBoxNavHost() {
         composable<FontList> {
             FontListScreen(
                 onOpenFont = { id -> navController.navigate(FontDetail(id)) },
-                onOpenSettings = { navController.navigate(Settings) }
+                onOpenSettings = { navController.navigate(Settings) },
+                onOpenPlayground = { navController.navigate(Playground) }
             )
         }
         composable<FontDetail> { backStackEntry ->
@@ -25,6 +27,9 @@ fun FontBoxNavHost() {
         }
         composable<Settings> {
             SettingsScreen(onBack = { navController.popBackStack() })
+        }
+        composable<Playground> {
+            PlaygroundScreen(onBack = { navController.popBackStack() })
         }
     }
 }
