@@ -4,6 +4,7 @@ import android.content.Context
 import com.abhim5yu.fontbox.data.local.FontDao
 import com.abhim5yu.fontbox.data.local.FontEntity
 import com.abhim5yu.fontbox.data.repository.FontRepository
+import com.abhim5yu.fontbox.data.repository.SettingsRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -14,7 +15,8 @@ class FontRepositoryMockkTest {
 
     private val dao = mockk<FontDao>(relaxed = true)
     private val context = mockk<Context>(relaxed = true)
-    private val repository = FontRepository(context, dao)
+    private val settings = mockk<SettingsRepository>(relaxed = true)
+    private val repository = FontRepository(context, dao, settings)
 
     private val sample = FontEntity(id = "1", name = "Inter", fileName = "Inter.ttf", filePath = "/tmp/Inter.ttf", sizeBytes = 100)
 
