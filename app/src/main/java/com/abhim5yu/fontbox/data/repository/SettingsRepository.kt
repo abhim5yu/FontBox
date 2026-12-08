@@ -19,9 +19,12 @@ import javax.inject.Singleton
 
 private val Context.settingsDataStore by preferencesDataStore(name = "fontbox_settings")
 
+enum class AppThemeMode { SYSTEM, LIGHT, DARK }
+
 /**
- * App-level preferences: the user-picked fonts folder and the auto-import toggle.
- * Context stays here, not in any ViewModel, per the project's Compose rules.
+ * App-level preferences: the user-picked fonts folder, auto-import toggle, theme mode,
+ * and default specimen text. Context stays here, not in any ViewModel, per the project's
+ * Compose rules.
  */
 @Singleton
 class SettingsRepository @Inject constructor(
@@ -31,10 +34,22 @@ class SettingsRepository @Inject constructor(
         val FOLDER_URI = stringPreferencesKey("fonts_folder_uri")
         val LAST_DOWNLOADS_SCAN = longPreferencesKey("last_downloads_scan")
         val AUTO_IMPORT_ENABLED = stringPreferencesKey("auto_import_enabled")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DEFAULT_PREVIEW_TEXT = stringPreferencesKey("default_preview_text")
     }
 
     val folderUri: Flow<String?> = context.settingsDataStore.data.map { it[Keys.FOLDER_URI] }
     val autoImportEnabled: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.AUTO_IMPORT_ENABLED] == "true" }
+
+    val themeMode: Flow<AppThemeMode> = context.settingsDataStore.data.map {
+        when (it[Keys.THEME_MODE]) {
+            "light" -> AppThemeMode.LIGHT
+            "dark" -> AppThemeMode.DARK
+            else -> AppThemeMode.SYSTEM
+        }
+    }
+
+    val defaultPreviewText: Flow<String?> = context.settingsDataStore.data.map { it[Keys.DEFAULT_PREVIEW_TEXT] }
 
     suspend fun setFolderUri(uri: Uri) {
         context.contentResolver.takePersistableUriPermission(
@@ -47,6 +62,20 @@ class SettingsRepository @Inject constructor(
     suspend fun setAutoImportEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.AUTO_IMPORT_ENABLED] = if (enabled) "true" else "false" }
         if (enabled) DownloadsWatcherWorker.schedule(context) else DownloadsWatcherWorker.cancel(context)
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.settingsDataStore.edit {
+            it[Keys.THEME_MODE] = when (mode) {
+                AppThemeMode.LIGHT -> "light"
+                AppThemeMode.DARK -> "dark"
+                AppThemeMode.SYSTEM -> "system"
+            }
+        }
+    }
+
+    suspend fun setDefaultPreviewText(text: String) {
+        context.settingsDataStore.edit { it[Keys.DEFAULT_PREVIEW_TEXT] = text }
     }
 
     suspend fun lastDownloadsScan(): Long =
