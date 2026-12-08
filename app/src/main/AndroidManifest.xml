@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Lets the Downloads-watcher worker see font files added by other apps on
-         Android 12L and below. On Android 13+ there is no non-sensitive
-         permission that grants this (see worker/DownloadsWatcherWorker.kt). -->
+    <!-- Android 12L and below: lets the Downloads-watcher worker see font files added
+         by other apps via the ordinary MediaStore query. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <!-- Android 11+ ("All files access"): the reliable way to see other apps' downloads
+         once scoped storage is enforced. Can only be granted from system Settings
+         (ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION in ui/settings/SettingsScreen.kt),
+         never a normal runtime permission dialog. Sensitive permission: fine for an app
+         distributed via GitHub Releases, but Google Play restricts/rejects apps that
+         request it without a qualifying core use case -- do not publish this app to Play
+         as-is if that matters. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
 
     <application
         android:name=".FontBoxApp"

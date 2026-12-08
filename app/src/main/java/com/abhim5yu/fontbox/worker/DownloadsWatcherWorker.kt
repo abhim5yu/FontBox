@@ -24,12 +24,11 @@ import java.util.concurrent.TimeUnit
  * already in the library (duplicate check is by content hash, so a renamed re-download
  * is still recognised).
  *
- * Scoped-storage caveat: on Android 12L and below this sees downloads added by any app
- * (READ_EXTERNAL_STORAGE, see AndroidManifest.xml). On Android 13+ there is no
- * non-sensitive permission that grants visibility into other apps' MediaStore.Downloads
- * entries — only MANAGE_EXTERNAL_STORAGE does, which this app does not request. So on 13+
- * this worker reliably sees only files FontBox's own process could see (e.g. downloads the
- * user saved via a share action into this app), not everything another app saves silently.
+ * Scoped-storage: on Android 12L and below this sees downloads added by any app via
+ * READ_EXTERNAL_STORAGE. On Android 11+, the same MediaStore query only sees other
+ * apps' entries once the user has granted "All files access" (MANAGE_EXTERNAL_STORAGE,
+ * requested from ui/settings/SettingsScreen.kt) -- without it, this worker only sees
+ * whatever FontBox's own process could already see.
  */
 @HiltWorker
 class DownloadsWatcherWorker @AssistedInject constructor(

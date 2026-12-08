@@ -3,6 +3,8 @@ package com.abhim5yu.fontbox.data.repository
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -53,4 +55,8 @@ class SettingsRepository @Inject constructor(
     suspend fun setLastDownloadsScan(timestamp: Long) {
         context.settingsDataStore.edit { it[Keys.LAST_DOWNLOADS_SCAN] = timestamp }
     }
+
+    /** True below Android 11 (no scoped-storage gate for this), or once "All files access" is granted. */
+    fun hasAllFilesAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
 }
