@@ -101,7 +101,7 @@ fun PreviewCard(
                     value = sizeSp,
                     onValueChange = onSizeChange,
                     valueRange = 14f..80f,
-                    modifier = Modifier.width(0.dp).fillMaxWidth(1f).let { Modifier }.let { androidx.compose.foundation.layout.Box(Modifier) ; Modifier }.let { Modifier },
+                    modifier = Modifier.weight(1f),
                     colors = SliderDefaults.colors(
                         activeTrackColor = MaterialTheme.colorScheme.primary,
                         thumbColor = MaterialTheme.colorScheme.primary,
@@ -132,7 +132,7 @@ fun SearchFilterBar(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth().let { Modifier.fillMaxWidth(1f) },
+                modifier = Modifier.weight(1f),
                 placeholder = { Text("Search fonts") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
@@ -207,7 +207,7 @@ fun FontCard(
 
     BentoCard(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.fillMaxWidth(0.62f).clickable(onClick = onClick)) {
+            Column(modifier = Modifier.weight(1f).clickable(onClick = onClick)) {
                 Text(font.name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
                 Spacer(Modifier.height(4.dp))
                 Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainer) {
