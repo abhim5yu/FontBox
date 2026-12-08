@@ -43,10 +43,15 @@ class DownloadsWatcherWorker @AssistedInject constructor(
         return try {
             val lastScanMs = settings.lastDownloadsScan()
             val nowMs = System.currentTimeMillis()
-            queryNewDownloads(lastScanMs).forEach { uri -> repository.importFont(uri) }
+            val failures = queryNewDownloads(lastScanMs).mapNotNull { uri ->
+                repository.importFont(uri).exceptionOrNull()?.takeUnless {
+                    it.message?.contains("already in your library", ignoreCase = true) == true
+                }
+            }
+            if (failures.isNotEmpty()) return Result.retry()
             settings.setLastDownloadsScan(nowMs)
             Result.success()
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             Result.retry()
         }
     }
