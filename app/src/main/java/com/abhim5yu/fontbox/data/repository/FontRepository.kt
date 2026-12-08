@@ -63,7 +63,7 @@ class FontRepository @Inject constructor(
                         entryCount++
                         require(entryCount <= MAX_ZIP_ENTRIES) { "ZIP contains too many entries (limit: 500)" }
 
-                        val entryName = entry.name.substringAfterLast('/').substringAfterLast('\\\\')
+                        val entryName = entry.name.substringAfterLast('/').substringAfterLast(92.toChar())
                         val ext = entryName.substringAfterLast('.', "").lowercase()
                         if (!entry.isDirectory && ext in FONT_EXTENSIONS) {
                             val bytes = readBounded(zip, MAX_FONT_BYTES) { count ->
@@ -74,7 +74,7 @@ class FontRepository @Inject constructor(
                             }
                             importBytes(entryName, bytes)
                                 .onSuccess { imported += it }
-                                .onFailure { errors += entryName + ": " + it.message }
+                                .onFailure { errors += entryName + ": " + it.message.orEmpty() }
                         }
                         zip.closeEntry()
                     }
