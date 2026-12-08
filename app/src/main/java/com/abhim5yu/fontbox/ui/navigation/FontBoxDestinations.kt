@@ -14,3 +14,9 @@ object Settings
 
 @Serializable
 object Playground
+
+@Serializable
+object Collections
+
+@Serializable
+data class CollectionDetail(val collectionId: String)
