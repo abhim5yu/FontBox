@@ -8,3 +8,6 @@ object FontList
 
 @Serializable
 data class FontDetail(val fontId: String)
+
+@Serializable
+object Settings

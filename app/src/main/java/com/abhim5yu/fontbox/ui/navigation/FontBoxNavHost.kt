@@ -7,17 +7,24 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.abhim5yu.fontbox.ui.detail.FontDetailScreen
 import com.abhim5yu.fontbox.ui.fontlist.FontListScreen
+import com.abhim5yu.fontbox.ui.settings.SettingsScreen
 
 @Composable
 fun FontBoxNavHost() {
     val navController = rememberNavController()
     NavHost(navController = navController, startDestination = FontList) {
         composable<FontList> {
-            FontListScreen(onOpenFont = { id -> navController.navigate(FontDetail(id)) })
+            FontListScreen(
+                onOpenFont = { id -> navController.navigate(FontDetail(id)) },
+                onOpenSettings = { navController.navigate(Settings) }
+            )
         }
         composable<FontDetail> { backStackEntry ->
             val detail = backStackEntry.toRoute<FontDetail>()
             FontDetailScreen(fontId = detail.fontId, onBack = { navController.popBackStack() })
+        }
+        composable<Settings> {
+            SettingsScreen(onBack = { navController.popBackStack() })
         }
     }
 }
