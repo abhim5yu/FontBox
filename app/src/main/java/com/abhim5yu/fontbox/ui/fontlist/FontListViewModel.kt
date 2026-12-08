@@ -5,23 +5,30 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.abhim5yu.fontbox.data.local.FontEntity
 import com.abhim5yu.fontbox.data.repository.FontRepository
+import com.abhim5yu.fontbox.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class FontListViewModel @Inject constructor(
-    private val repository: FontRepository
+    private val repository: FontRepository,
+    private val settings: SettingsRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(FontListUiState())
     val state: StateFlow<FontListUiState> = _state.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            val defaultText = settings.defaultPreviewText.first()
+            if (!defaultText.isNullOrBlank()) _state.update { it.copy(previewText = defaultText) }
+        }
         viewModelScope.launch {
             repository.fonts.collect { list ->
                 _state.update { it.copy(fonts = list, isLoading = false) }
@@ -43,6 +50,14 @@ class FontListViewModel @Inject constructor(
                 if (failures.isNotEmpty()) append(" Could not add: ${failures.joinToString()}")
             }
             _state.update { it.copy(message = msg, isError = failures.isNotEmpty()) }
+        }
+    }
+
+    fun onImportZip(uri: Uri) {
+        viewModelScope.launch {
+            repository.importZip(uri)
+                .onSuccess { imported -> _state.update { it.copy(message = "Imported ${imported.size} font(s) from the zip.") } }
+                .onFailure { e -> _state.update { it.copy(message = e.message, isError = true) } }
         }
     }
 
