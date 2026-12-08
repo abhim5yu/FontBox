@@ -2,6 +2,7 @@ package com.abhim5yu.fontbox.di
 
 import android.content.Context
 import androidx.room.Room
+import com.abhim5yu.fontbox.data.local.CollectionDao
 import com.abhim5yu.fontbox.data.local.FontBoxDatabase
 import com.abhim5yu.fontbox.data.local.FontDao
 import dagger.Module
@@ -25,4 +26,7 @@ object AppModule {
 
     @Provides
     fun provideFontDao(db: FontBoxDatabase): FontDao = db.fontDao()
+
+    @Provides
+    fun provideCollectionDao(db: FontBoxDatabase): CollectionDao = db.collectionDao()
 }
