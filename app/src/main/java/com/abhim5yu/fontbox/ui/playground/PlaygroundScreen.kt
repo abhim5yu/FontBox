@@ -1,148 +1,143 @@
 package com.abhim5yu.fontbox.ui.playground
 
-import android.content.res.Configuration
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontSynthesis
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.abhim5yu.fontbox.ui.theme.FontBoxTheme
+import com.abhim5yu.fontbox.data.local.FontEntity
+import com.abhim5yu.fontbox.ui.components.BentoCard
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlaygroundScreen(viewModel: PlaygroundViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsState()
+
+    Scaffold(topBar = { TopAppBar(title = { Text("Playground") }) }) { padding ->
+        if (state.fonts.isEmpty()) {
+            Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+                BentoCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Add at least one font in Library to try pairings here.")
+                }
+            }
+            return@Scaffold
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                BentoCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Heading font", style = MaterialTheme.typography.titleMedium)
+                        FontPicker(fonts = state.fonts, selected = state.headingFont, onSelect = { viewModel.onHeadingFontChange(it.id) })
+                    }
+                }
+            }
+            item {
+                BentoCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Body font", style = MaterialTheme.typography.titleMedium)
+                        FontPicker(fonts = state.fonts, selected = state.bodyFont, onSelect = { viewModel.onBodyFontChange(it.id) })
+                    }
+                }
+            }
+            item {
+                BentoCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Line height: ${"%.1f".format(state.lineHeightMultiplier)}\u00d7", style = MaterialTheme.typography.bodyMedium)
+                        Slider(value = state.lineHeightMultiplier, onValueChange = viewModel::onLineHeightChange, valueRange = 1f..2.2f)
+                        Text("Letter spacing: ${"%.1f".format(state.letterSpacingSp)} sp", style = MaterialTheme.typography.bodyMedium)
+                        Slider(value = state.letterSpacingSp, onValueChange = viewModel::onLetterSpacingChange, valueRange = 0f..8f)
+                        Text("Weight: ${state.variableWeight.toInt()} (only visible on variable fonts)", style = MaterialTheme.typography.bodyMedium)
+                        Slider(value = state.variableWeight, onValueChange = viewModel::onVariableWeightChange, valueRange = 100f..900f)
+                    }
+                }
+            }
+            item {
+                val headingFamily = rememberVariableFamily(state.headingFont, state.variableWeight)
+                val bodyFamily = rememberVariableFamily(state.bodyFont, state.variableWeight)
+                BentoCard(modifier = Modifier.fillMaxWidth(), tonal = true) {
+                    Column {
+                        Text(
+                            state.headingText,
+                            fontFamily = headingFamily,
+                            fontSize = 30.sp,
+                            letterSpacing = state.letterSpacingSp.sp,
+                            lineHeight = (30 * state.lineHeightMultiplier).sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            state.bodyText,
+                            fontFamily = bodyFamily,
+                            fontSize = 16.sp,
+                            letterSpacing = state.letterSpacingSp.sp,
+                            lineHeight = (16 * state.lineHeightMultiplier).sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
-fun PlaygroundScreen(onBack: () -> Unit, viewModel: PlaygroundViewModel = hiltViewModel()) {
-    val state by viewModel.state.collectAsState()
-    PlaygroundContent(
-        state = state,
-        onBack = onBack,
-        actions = PlaygroundActions(
-            select = viewModel::select,
-            setText = viewModel::setText,
-            setTheme = viewModel::setTheme,
-            update = viewModel::updateActive,
-            shuffle = viewModel::shuffle
-        )
-    )
+private fun rememberVariableFamily(font: FontEntity?, weight: Float): FontFamily {
+    return remember(font?.filePath, weight) {
+        if (font == null) {
+            FontFamily.Default
+        } else {
+            runCatching {
+                FontFamily(
+                    Font(
+                        file = File(font.filePath),
+                        variationSettings = FontVariation.Settings(FontVariation.weight(weight.toInt().coerceIn(1, 1000)))
+                    )
+                )
+            }.getOrElse {
+                runCatching { FontFamily(Font(File(font.filePath))) }.getOrDefault(FontFamily.Default)
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlaygroundContent(state: PlaygroundUiState, onBack: () -> Unit, actions: PlaygroundActions) {
-    val draft = state.draft
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Playground") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
+private fun FontPicker(fonts: List<FontEntity>, selected: FontEntity?, onSelect: (FontEntity) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    FilledTonalButton(onClick = { expanded = true }) {
+        Text(selected?.name ?: "Choose a font")
+    }
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        fonts.forEach { font ->
+            DropdownMenuItem(text = { Text(font.name) }, onClick = { onSelect(font); expanded = false })
         }
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                color = draft.theme.background,
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth().weight(1f)
-            ) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                    draft.layers.forEach { layer -> key(layer.id) { LayerField(layer, draft, actions) } }
-                }
-            }
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) { PlaygroundControls(state, actions) }
-        }
-    }
-}
-
-@Composable
-private fun LayerField(layer: TextLayerState, draft: Draft, actions: PlaygroundActions) {
-    val selected = draft.activeId == layer.id
-    val color = draft.theme.content
-    Column(Modifier.fillMaxWidth().clickable { actions.select(layer.id) }.padding(vertical = 8.dp)) {
-        Text(
-            layer.label + (if (selected) " • editing" else "") + (if (layer.isLocked) " • locked" else ""),
-            color = color,
-            style = MaterialTheme.typography.labelMedium
-        )
-        BasicTextField(
-            value = layer.text,
-            onValueChange = { actions.setText(layer.id, it) },
-            textStyle = TextStyle(
-                color = color,
-                fontFamily = FontCache.get(layer.fontPath, layer.fontWeight),
-                fontWeight = FontWeight(layer.fontWeight),
-                fontSynthesis = FontSynthesis.None,
-                fontSize = layer.fontSizeSp.sp,
-                lineHeight = (layer.fontSizeSp * layer.lineHeightMultiplier).sp,
-                letterSpacing = layer.letterSpacingEm.em,
-                textAlign = when (layer.align) {
-                    LayerAlign.Left -> TextAlign.Left
-                    LayerAlign.Center -> TextAlign.Center
-                    LayerAlign.Right -> TextAlign.Right
-                }
-            ),
-            visualTransformation = caseTransform(layer.textCase),
-            cursorBrush = SolidColor(color),
-            modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) actions.select(layer.id) }
-        )
-    }
-}
-
-/** Display only, one char for one char, so cursor offsets stay valid. */
-private fun caseTransform(case: TextCase) = VisualTransformation { source ->
-    val raw = source.text
-    val shown = when (case) {
-        TextCase.Normal -> raw
-        TextCase.Upper -> String(CharArray(raw.length) { raw[it].uppercaseChar() })
-        TextCase.Title -> String(CharArray(raw.length) {
-            if (it == 0 || raw[it - 1].isWhitespace()) raw[it].titlecaseChar() else raw[it].lowercaseChar()
-        })
-    }
-    TransformedText(AnnotatedString(shown), OffsetMapping.Identity)
-}
-
-@Preview(showBackground = true, name = "Light")
-@Preview(showBackground = true, name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun PlaygroundPreview() {
-    FontBoxTheme {
-        PlaygroundContent(
-            state = PlaygroundUiState(fonts = FontsState.Success(emptyList())),
-            onBack = {},
-            actions = PlaygroundActions({}, { _, _ -> }, {}, {}, {})
-        )
     }
 }
