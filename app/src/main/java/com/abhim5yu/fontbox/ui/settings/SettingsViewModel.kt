@@ -20,6 +20,7 @@ import javax.inject.Inject
 
 data class SettingsUiState(
     val folderUri: String? = null,
+    val folderDisplayName: String? = null,
     val autoImportEnabled: Boolean = false,
     val duplicateGroups: List<List<FontEntity>> = emptyList(),
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
@@ -38,8 +39,9 @@ class SettingsViewModel @Inject constructor(
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     init {
-        settings.folderUri.combine(settings.autoImportEnabled) { folder, auto -> folder to auto }
-            .onEach { (folder, auto) -> _state.update { it.copy(folderUri = folder, autoImportEnabled = auto) } }
+        settings.folderUri.combine(settings.folderDisplayName) { uri, name -> uri to name }
+            .combine(settings.autoImportEnabled) { (uri, name), auto -> Triple(uri, name, auto) }
+            .onEach { (uri, name, auto) -> _state.update { it.copy(folderUri = uri, folderDisplayName = name, autoImportEnabled = auto) } }
             .launchIn(viewModelScope)
 
         settings.themeMode.onEach { mode -> _state.update { it.copy(themeMode = mode) } }.launchIn(viewModelScope)

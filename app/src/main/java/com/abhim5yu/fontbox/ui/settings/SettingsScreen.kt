@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -93,18 +95,22 @@ fun SettingsScreen(
         }
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             BentoCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Theme", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(AppThemeMode.SYSTEM to "System", AppThemeMode.LIGHT to "Light", AppThemeMode.DARK to "Dark").forEach { (mode, label) ->
                             if (state.themeMode == mode) {
-                                FilledTonalButton(onClick = { viewModel.onThemeModeChange(mode) }) { Text(label) }
+                                FilledTonalButton(onClick = { viewModel.onThemeModeChange(mode) }, modifier = Modifier.weight(1f)) { Text(label) }
                             } else {
-                                OutlinedButton(onClick = { viewModel.onThemeModeChange(mode) }) { Text(label) }
+                                OutlinedButton(onClick = { viewModel.onThemeModeChange(mode) }, modifier = Modifier.weight(1f)) { Text(label) }
                             }
                         }
                     }
@@ -149,6 +155,13 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (state.folderUri != null) {
+                        Text(
+                            "Selected: ${state.folderDisplayName ?: "(name unavailable)"}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     FilledTonalButton(onClick = { folderPicker.launch(null) }) {
                         Text(if (state.folderUri == null) "Choose folder" else "Change folder")
                     }
@@ -175,10 +188,12 @@ fun SettingsScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Auto-import new downloads", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-                                    "Checks Downloads roughly every 15 min for new font files. Needs \"All files access\" — you'll be sent to system Settings to grant it."
-                                else
-                                    "Checks Downloads roughly every 15 min for new font files.",
+                                buildString {
+                                    append("Checks Downloads roughly every 15 min for new font files and zips of fonts.")
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                        append(" Needs \"All files access\" \u2014 you'll be sent to system Settings to grant it.")
+                                    }
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
