@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import androidx.documentfile.provider.DocumentFile
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -39,6 +40,14 @@ class SettingsRepository @Inject constructor(
     }
 
     val folderUri: Flow<String?> = context.settingsDataStore.data.map { it[Keys.FOLDER_URI] }
+
+    /** Human-readable name of the picked folder (e.g. "Fonts"), or null if none is set or it couldn't be resolved. */
+    val folderDisplayName: Flow<String?> = folderUri.map { uriString ->
+        uriString?.let {
+            runCatching { DocumentFile.fromTreeUri(context, Uri.parse(it))?.name }.getOrNull()
+        }
+    }
+
     val autoImportEnabled: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.AUTO_IMPORT_ENABLED] == "true" }
 
     val themeMode: Flow<AppThemeMode> = context.settingsDataStore.data.map {

@@ -18,11 +18,14 @@ import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
+private val FONT_EXTS = setOf("ttf", "otf", "woff", "woff2")
+
 /**
  * Periodically (every ~15 min, the WorkManager minimum) scans the public Downloads
- * collection for font files added since the last run and imports any that aren't
- * already in the library (duplicate check is by content hash, so a renamed re-download
- * is still recognised).
+ * collection for font files AND zip files added since the last run, and imports any
+ * fonts that aren't already in the library (duplicate check is by content hash, so a
+ * renamed re-download is still recognised). A zip is extracted and every font inside it
+ * is imported the same way `importZip` handles a manually picked zip in Settings.
  *
  * Scoped-storage: on Android 12L and below this sees downloads added by any app via
  * READ_EXTERNAL_STORAGE. On Android 11+, the same MediaStore query only sees other
@@ -43,36 +46,38 @@ class DownloadsWatcherWorker @AssistedInject constructor(
         return try {
             val lastScanMs = settings.lastDownloadsScan()
             val nowMs = System.currentTimeMillis()
-            val failures = queryNewDownloads(lastScanMs).mapNotNull { uri ->
-                val error = repository.importFont(uri).exceptionOrNull()
-                error?.takeIf { it is java.io.IOException || it is SecurityException }
-            }
-            if (failures.isNotEmpty()) return Result.retry()
+            val (fontUris, zipUris) = queryNewDownloads(lastScanMs)
+            fontUris.forEach { uri -> repository.importFont(uri) }
+            zipUris.forEach { uri -> repository.importZip(uri) }
             settings.setLastDownloadsScan(nowMs)
             Result.success()
-        } catch (t: Exception) {
+        } catch (t: Throwable) {
             Result.retry()
         }
     }
 
-    private fun queryNewDownloads(sinceMs: Long): List<Uri> {
+    /** Returns (font file URIs, zip file URIs) added to Downloads since [sinceMs]. */
+    private fun queryNewDownloads(sinceMs: Long): Pair<List<Uri>, List<Uri>> {
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME)
         val selection = "${MediaStore.Downloads.DATE_ADDED} > ?"
         val args = arrayOf((sinceMs / 1000).toString())
-        val results = mutableListOf<Uri>()
+        val fontResults = mutableListOf<Uri>()
+        val zipResults = mutableListOf<Uri>()
         applicationContext.contentResolver.query(collection, projection, selection, args, null)?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
             while (cursor.moveToNext()) {
                 val name = cursor.getString(nameCol) ?: continue
                 val ext = name.substringAfterLast('.', "").lowercase()
-                if (ext in setOf("ttf", "otf", "woff", "woff2")) {
-                    results += ContentUris.withAppendedId(collection, cursor.getLong(idCol))
+                val uri = ContentUris.withAppendedId(collection, cursor.getLong(idCol))
+                when (ext) {
+                    in FONT_EXTS -> fontResults += uri
+                    "zip" -> zipResults += uri
                 }
             }
         }
-        return results
+        return fontResults to zipResults
     }
 
     companion object {
