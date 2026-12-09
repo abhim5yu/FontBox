@@ -8,6 +8,7 @@ plugins {
 }
 
 val releaseKeystore = file("release.keystore")
+val releaseTag: String = (project.findProperty("releaseTag") as String?) ?: "dev"
 
 android {
     namespace = "com.abhim5yu.fontbox"
@@ -17,10 +18,13 @@ android {
         applicationId = "com.abhim5yu.fontbox"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+
+        buildConfigField("String", "RELEASE_TAG", "\"$releaseTag\"")
+        buildConfigField("String", "GITHUB_REPO", "\"abhim5yu/FontBox\"")
     }
 
     signingConfigs {
@@ -56,6 +60,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources.excludes.add("/META-INF/{AL2.0,LGPL2.1}")
